@@ -50,12 +50,14 @@ const ex = (pid, ini, dias, nome, contato, pais, idioma, status, o = {}) => {
     status, origem: o.tarifa ? 'balcao' : 'site', documento: fora ? 'DEMO-0000' : null, caucao_tipo: fora ? 'cartao' : null, caucao_status: fora ? o.caucao || (status === 'na_rua' ? 'retida' : 'liberada') : null, estado_volta: o.estado, obs_volta: o.obs, zap_status: fora ? 'manual' : null, fotos: '' };
   locacoes.push(l); if (fora) pagar(l, 'aluguel', o.metodo || 'cartao', l.total, inicio); return l;
 };
-ex(7, 0, 3, 'Cliente Exemplo A', '+7 000 000-00-00', 'Rússia', 'ru', 'reservada');
-ex(3, -2, 3, 'Cliente Exemplo B', '+49 000 0000000', 'Alemanha', 'en', 'na_rua');
-ex(5, -3, 2, 'Cliente Exemplo C', '+54 0 00 0000 0000', 'Argentina', 'es', 'na_rua', { metodo: 'dinheiro' });
-ex(4, 2, 2, 'Cliente Exemplo D', '+1 000 000 0000', 'EUA', 'en', 'reservada');
-ex(2, 1, 3, 'Escolinha Exemplo', '+55 48 00000-0000', 'Brasil', 'pt', 'reservada', { tarifa: 'escola' });
+// Tudo já devolvido: na demonstração todas as pranchas começam livres.
+ex(7, -4, 3, 'Cliente Exemplo A', '+7 000 000-00-00', 'Rússia', 'ru', 'devolvida', { estado: 'ok' });
+ex(3, -6, 3, 'Cliente Exemplo B', '+49 000 0000000', 'Alemanha', 'en', 'devolvida', { estado: 'ok' });
+ex(5, -8, 2, 'Cliente Exemplo C', '+54 0 00 0000 0000', 'Argentina', 'es', 'devolvida', { estado: 'desgaste', obs: 'Risco leve no fundo', metodo: 'dinheiro' });
+ex(4, -10, 2, 'Cliente Exemplo D', '+1 000 000 0000', 'EUA', 'en', 'devolvida', { estado: 'ok' });
+ex(2, -5, 4, 'Escolinha Exemplo', '+55 48 00000-0000', 'Brasil', 'pt', 'devolvida', { estado: 'ok', tarifa: 'escola', metodo: 'pix' });
 conserto(6, 'Bico quebrado nas pedras do canto', ex(6, -5, 2, 'Cliente Exemplo E', '+33 0 00 00 00 00', 'França', 'en', 'devolvida', { estado: 'mau_uso', obs: 'Bico quebrado nas pedras do canto', caucao: 'retida' }).id);
+Object.assign(manutencoes[0], { concluida_em: hoje(), custo: 180 }); pranchas[5].situacao = 'ativa';
 const passado = somar(hoje().slice(0, 7) + '-01', -12); // um mês já fechado, para ver o repasse
 for (const [pid, dias, nome, n] of [[1, 5, 'Cliente Exemplo F', 0], [4, 2, 'Cliente Exemplo G', 3]]) ex(pid, diff(somar(passado, n), hoje()), dias, nome, '+1 000 000 0000', 'EUA', 'en', 'devolvida', { estado: 'ok' });
 

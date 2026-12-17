@@ -1,15 +1,15 @@
-import { html, $, pintar, api, somar, diff, dia, reais, figura, reduzirFoto, foto, ouvir, semServidor } from './comum.js';
-import { termos } from './termos.js';
-import { mensagem } from './mensagens.js';
+import { html, $, pintar, api, somar, diff, dia, reais, figura, reduzirFoto, foto, ouvir, semServidor } from './comum.js?v=aa797df7';
+import { termos } from './termos.js?v=aa797df7';
+import { mensagem } from './mensagens.js?v=aa797df7';
 
 const app = $('#app'), dlg = $('#dlg');
 const est = { d: null, aba: 'hoje', filtro: '', mes: '', caixa: null, fotos: [] };
 const TIPOS = { soft: 'Soft', fun: 'Funboard', hibrida: 'Híbrida', long: 'Longboard', fish: 'Fish', short: 'Shortboard' };
 const NIVEIS = { iniciante: 'Iniciante', intermediario: 'Intermediário', avancado: 'Avançado' };
 const METODOS = { cartao: 'Cartão', dinheiro: 'Dinheiro', pix: 'Pix' };
-const PAG = { aluguel: 'Aluguel', extensao: 'Dias a mais', atraso: 'Atraso', dano: 'Dano' };
+const PAG = { sinal: 'Sinal', estorno: 'Sinal devolvido', aluguel: 'Aluguel', extensao: 'Dias a mais', atraso: 'Atraso', dano: 'Dano' };
 const IDIOMAS = { pt: 'Português', en: 'Inglês', es: 'Espanhol', ru: 'Russo' };
-const STATUS = { reservada: ['Reservada', ''], na_rua: ['Na rua', 'rua'], devolvida: ['Devolvida', 'ok'], cancelada: ['Cancelada', ''], nao_apareceu: ['Não apareceu', ''], perdida: ['Não devolvida', 'mal'] };
+const STATUS = { aguardando: ['Esperando o sinal', 'cons'], expirada: ['Não pagou o sinal', ''], reservada: ['Reservada', ''], na_rua: ['Na rua', 'rua'], devolvida: ['Devolvida', 'ok'], cancelada: ['Cancelada', ''], nao_apareceu: ['Não veio buscar', ''], perdida: ['Não devolvida', 'mal'] };
 const CAUCAO = { retida: ['Caução retida', 'cons'], liberada: ['Caução liberada', ''], usada: ['Caução usada', 'mal'] };
 const ESTADO = { ok: 'Voltou em ordem', desgaste: 'Desgaste normal', mau_uso: 'Mau uso', nao_devolvida: 'Não devolvida' };
 
@@ -23,7 +23,7 @@ const zap = s => s.replace(/\D/g, '');
 const ZAP = { enviada: 'Enviada sozinha pelo sistema', manual: 'Mandada pelo painel', falhou: 'O envio automático falhou' };
 const texto = l => mensagem(l, prancha(l.prancha_id), est.d.config);
 const atrasada = l => l.status === 'na_rua' && l.fim < est.d.hoje;
-const ocupada = (p, ini, fim, ign) => est.d.locacoes.some(l => l.prancha_id === p.id && l.id !== ign && ['reservada', 'na_rua'].includes(l.status)
+const ocupada = (p, ini, fim, ign) => est.d.locacoes.some(l => l.prancha_id === p.id && l.id !== ign && ['aguardando', 'reservada', 'na_rua'].includes(l.status)
   && l.inicio <= fim && (l.status === 'na_rua' && l.fim < est.d.hoje ? est.d.hoje : l.fim) >= ini);
 // Reserva de hoje ou futura cuja prancha está em conserto, fora, ou ainda não voltou.
 const conflito = l => {
@@ -57,6 +57,7 @@ function linha(l, acoes = '') {
   const p = prancha(l.prancha_id), c = conflito(l), at = atrasada(l) ? diff(est.d.hoje, l.fim) : 0;
   return html`<div class="item ${at ? 'atraso' : ''}"><span class="mini-prancha">${figura(p, .6)}</span>
     <div class="quem"><b>${p.codigo}, ${l.nome}</b><small>${p.nome} ${p.tamanho}, ${periodo(l)}, ${reais(l.total)}${l.tarifa === 'escola' ? ', escolinha' : ''}</small>
+    ${l.status === 'reservada' && l.limite ? html`<small>Retira até ${l.limite}, falta pagar ${reais(l.total - l.pago)}</small>` : ''}
     ${at ? html`<small class="erro">${at === 1 ? '1 dia' : at + ' dias'} de atraso</small>` : ''}${c && html`<small class="erro">${c}. Troque a prancha.</small>`}</div>
     <div class="acoes">${acoes}<button class="bt mini" data-a="ver" data-id="${l.id}">Ver</button></div></div>`;
 }
@@ -72,12 +73,16 @@ const telas = {
     const conf = L.filter(l => l.inicio > hoje && conflito(l));
     // Quem manda são os sócios: a pousada não precisa ver esta lista.
     const avisar = est.d.papel === 'dono' ? L.filter(l => l.status === 'reservada' && l.origem === 'site' && (!l.zap_status || l.zap_status === 'falhou')) : [];
+    const espera = est.d.papel === 'dono' ? L.filter(l => l.status === 'aguardando') : [];
+    const faltou = L.filter(l => l.status === 'nao_apareceu' && l.inicio === hoje);
     const devolver = l => bt('devolver', l.id, 'Receber', 'cheio');
     return html`<div class="p-cab"><h1>${dia(hoje, 'pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</h1><button class="bt cheio" data-a="nova">Nova reserva</button></div>
       <div class="placar num"><span><b>${P.filter(p => p.situacao === 'ativa' && !ocupada(p, hoje, hoje)).length}</b>livres</span><span><b>${rua.length}</b>na rua</span><span><b>${P.filter(p => p.situacao === 'manutencao').length}</b>no conserto</span></div>
       ${atras.length ? secao('Atrasadas', atras.map(l => linha(l, html`<a class="bt mini" target="_blank" rel="noopener" href="https://wa.me/${zap(l.contato)}">WhatsApp</a>${devolver(l)}`))) : ''}
       ${conf.length ? secao('Reservas que precisam de outra prancha', conf.map(l => linha(l, bt('trocar', l.id, 'Trocar prancha')))) : ''}
       ${secao('Saem hoje', sai.map(l => linha(l, conflito(l) ? bt('trocar', l.id, 'Trocar prancha') : bt('entregar', l.id, 'Entregar', 'cheio'))), 'Nenhuma retirada marcada para hoje.')}
+      ${faltou.length ? secao('Não vieram buscar hoje', faltou.map(l => linha(l, html`<span class="suave">Sinal de ${reais(l.pago)} fica com vocês</span>${prancha(l.prancha_id).situacao === 'ativa' && !ocupada(prancha(l.prancha_id), hoje, l.fim) && bt('reativar', l.id, 'Chegou atrasado')}`))) : ''}
+      ${espera.length ? secao('Esperando o sinal', espera.map(l => linha(l, bt('sinal', l.id, 'Sinal recebido')))) : ''}
       ${secao('Voltam hoje', volta.map(l => linha(l, devolver(l))), 'Nenhuma devolução prevista para hoje.')}
       ${secao('Continuam na rua', rua.filter(l => l.fim > hoje).map(l => linha(l, devolver(l))), 'Nenhuma outra prancha na rua.')}
       ${avisar.length ? secao('Confirmações para mandar no WhatsApp', avisar.map(l => linha(l, bt('avisar', l.id, 'Mandar mensagem', 'cheio')))) : ''}
@@ -91,7 +96,7 @@ const telas = {
         const cel = [];
         for (let i = 0; i < N;) {
           const d = col[i];
-          const l = locacoes.find(l => l.prancha_id === p.id && ['reservada', 'na_rua'].includes(l.status) && l.inicio <= d && (atrasada(l) ? hoje : l.fim) >= d);
+          const l = locacoes.find(l => l.prancha_id === p.id && ['aguardando', 'reservada', 'na_rua'].includes(l.status) && l.inicio <= d && (atrasada(l) ? hoje : l.fim) >= d);
           if (l) {
             const n = Math.min(N - i, diff(atrasada(l) ? hoje : l.fim, d) + 1);
             cel.push(html`<td colspan="${n}"><button class="faixa ${l.status} ${atrasada(l) ? 'tarde' : ''}" data-a="ver" data-id="${l.id}" title="${l.nome}, ${periodo(l)}">${l.nome}</button></td>`); i += n;
@@ -118,9 +123,9 @@ const telas = {
     const c = est.caixa; if (!c) return html`<p>Carregando</p>`;
     const f = c.pousada, nomeMes = dia(c.mes + '-01', 'pt-BR', { month: 'long', year: 'numeric' }), r = (t, v, cls = '') => html`<tr class="${cls}"><th>${t}</th><td class="d num">${reais(v)}</td></tr>`;
     return html`<div class="p-cab"><h1>Caixa</h1><label class="campo"><span>Mês</span><input type="month" id="mes" value="${c.mes}" max="${est.d.hoje.slice(0, 7)}"></label></div>
-      <div class="itens"><table class="tabela">${r('Aluguéis, dias a mais e atrasos', c.aluguel)}${r('Danos cobrados', c.danos)}${r('Consertos pagos', -c.consertos)}${r('Parte da pousada', -c.comissao)}${r('Sobra para os sócios', c.aluguel + c.danos - c.consertos - c.comissao, 'soma')}</table></div>
+      <div class="itens"><table class="tabela">${r('Aluguéis, sinais, dias a mais e atrasos', c.aluguel)}${r('Danos cobrados', c.danos)}${r('Consertos pagos', -c.consertos)}${r('Parte da pousada', -c.comissao)}${r('Sobra para os sócios', c.aluguel + c.danos - c.consertos - c.comissao, 'soma')}</table></div>
       <p class="suave">Não inclui a taxa da maquininha nem impostos.</p>
-      <section class="secao"><h2>Fechamento com a pousada</h2><p class="suave">${est.d.config.comissao_pousada}% do que o cliente pagou de aluguel, dias a mais e atraso, já com o desconto por dias. Cobrança de dano não entra, porque paga o conserto.</p>
+      <section class="secao"><h2>Fechamento com a pousada</h2><p class="suave">${est.d.config.comissao_pousada}% do que o cliente pagou de sinal, aluguel, dias a mais e atraso, já com o desconto por dias. Cobrança de dano não entra, porque paga o conserto.</p>
         <div class="itens">${f.itens.length ? html`<table class="tabela"><thead><tr><th>Locação</th><td class="d">Cliente pagou</td><td class="d">Pousada</td></tr></thead><tbody>${f.itens.map(i => html`<tr><th>${i.codigo}, ${i.prancha}, ${dias(i.dias)}</th><td class="d num">${reais(i.base)}</td><td class="d num">${reais(i.parte)}</td></tr>`)}<tr class="soma"><th>Total de ${nomeMes}</th><td class="d num">${reais(f.base)}</td><td class="d num">${reais(f.total)}</td></tr></tbody></table>` : html`<p class="vazio">Nenhum aluguel recebido neste mês.</p>`}</div>
         ${f.itens.length ? html`<div class="acoes"><a class="bt mini" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Fechamento das pranchas, ${nomeMes}${f.fechado ? '' : ' (parcial)'}\n${f.itens.length} ${f.itens.length === 1 ? 'locação' : 'locações'}, ${reais(f.base)} recebidos de aluguel\nParte da pousada: ${reais(f.total)}`)}">Mandar resumo no WhatsApp</a>${f.repasse ? etq([`Repassado em ${curto(f.repasse.pago_em)}`, 'ok']) : f.fechado ? bt('repasse', c.mes, 'Registrar repasse', 'cheio') : html`<span class="suave">O mês fecha no dia 1º. Aí dá para registrar o repasse.</span>`}</div>` : ''}</section>
       <section class="secao"><h2>Por forma de pagamento</h2><div class="itens"><table class="tabela">${Object.entries(c.porMetodo).map(([k, v]) => r(METODOS[k], v))}</table></div></section>
@@ -135,6 +140,7 @@ const telas = {
       <div class="duplo"><label class="campo"><span>Abre às</span><input type="time" name="hora_abertura" value="${c.hora_abertura}" required></label><label class="campo"><span>Fecha às</span><input type="time" name="hora_fechamento" value="${c.hora_fechamento}" required></label>
       <label class="campo"><span>Máximo de dias</span><input type="number" name="max_dias" value="${c.max_dias}" min="1" max="30" required><small>Até 5 deixa folga na caução do cartão.</small></label></div>
       <div class="duplo">${Array.from({ length: c.max_dias - 1 }, (_, i) => n(`desc${i + 2}`, `Desconto ${i + 2} dias (%)`, c.descontos[i + 2] ?? 0, 90))}</div>
+      <div class="duplo">${n('sinal_pct', 'Sinal na reserva (%)', c.sinal_pct, 50)}<label class="campo"><span>Retirar no primeiro dia até</span><input type="time" name="hora_limite" value="${c.hora_limite}" required><small>Depois disso a prancha volta para o site e o sinal fica com vocês.</small></label></div>
       <div class="duplo">${n('desconto_escola', 'Desconto escolinha (%)', c.desconto_escola, 90)}${n('comissao_pousada', 'Parte da pousada (%)', c.comissao_pousada, 100)}</div>
       <p class="erro" role="alert"></p><button class="bt cheio">Salvar ajustes</button></form>`;
   },
@@ -187,18 +193,18 @@ const janelas = {
     const r = (t, v) => v ? html`<div><dt>${t}</dt><dd>${v}</dd></div>` : '';
     abrir(folha('f-ver', `${p.codigo}, ${l.nome}`, html`
       <p>${etq(atrasada(l) ? ['Atrasada', 'mal'] : STATUS[l.status])} ${l.caucao_status && etq(CAUCAO[l.caucao_status])}</p>
-      <div class="resumo"><dl>${r('Código', l.codigo)}${r('Prancha', `${p.nome} ${p.tamanho}`)}${r('Datas', `${periodo(l)} (${dias(l.dias)})`)}${r('Aluguel', reais(l.total))}${r('Já pago', l.pago ? reais(l.pago) : '')}${r('Caução', reais(l.caucao))}${r('Referência da caução', l.caucao_ref)}${r('WhatsApp', html`<a target="_blank" rel="noopener" href="https://wa.me/${zap(l.contato)}">${l.contato}</a>`)}${r('País', l.pais)}${r('Documento', l.documento)}${r('Devolução', l.estado_volta && ESTADO[l.estado_volta])}${r('Confirmação', ZAP[l.zap_status])}</dl></div>
+      <div class="resumo"><dl>${r('Código', l.codigo)}${r('Prancha', `${p.nome} ${p.tamanho}`)}${r('Datas', `${periodo(l)} (${dias(l.dias)})`)}${r('Aluguel', reais(l.total))}${r('Já pago', l.pago ? reais(l.pago) : '')}${r('Retirar até', l.status === 'reservada' && l.limite)}${r('Caução', reais(l.caucao))}${r('Referência da caução', l.caucao_ref)}${r('WhatsApp', html`<a target="_blank" rel="noopener" href="https://wa.me/${zap(l.contato)}">${l.contato}</a>`)}${r('País', l.pais)}${r('Documento', l.documento)}${r('Devolução', l.estado_volta && ESTADO[l.estado_volta])}${r('Confirmação', ZAP[l.zap_status])}</dl></div>
       ${l.obs_volta && html`<p>${l.obs_volta}</p>`}${galeria('saida', 'Fotos da saída')}${galeria('volta', 'Fotos da volta')}
       ${l.assinatura && html`<div class="campo"><span>Assinatura</span><img src="${foto(l.assinatura)}" alt="Assinatura do cliente" style="max-width:220px;background:#fff"></div>`}
-      <div class="acoes opcoes">${l.status === 'reservada' && html`${l.inicio <= est.d.hoje && !conflito(l) && bt('entregar', l.id, 'Entregar', 'cheio')}${bt('avisar', l.id, 'Mandar confirmação')}${bt('trocar', l.id, 'Trocar prancha')}${bt('cancelar', l.id, 'Cancelar reserva', 'perigo')}`}
+      <div class="acoes opcoes">${l.status === 'reservada' && html`${l.inicio <= est.d.hoje && !conflito(l) && bt('entregar', l.id, 'Entregar', 'cheio')}${bt('avisar', l.id, 'Mandar confirmação')}${bt('trocar', l.id, 'Trocar prancha')}${bt('cancelar', l.id, 'Cancelar reserva', 'perigo')}`}${l.status === 'aguardando' && html`${est.d.papel === 'dono' && bt('sinal', l.id, 'Sinal recebido', 'cheio')}${bt('cancelar', l.id, 'Cancelar reserva', 'perigo')}`}
       ${l.status === 'na_rua' && html`${bt('devolver', l.id, 'Receber', 'cheio')}${!atrasada(l) && l.dias < est.d.config.max_dias && bt('estender', l.id, 'Ficar mais dias')}`}${l.caucao_status === 'retida' && l.status !== 'na_rua' && bt('caucao', l.id, 'Resolver caução', 'cheio')}</div>`, ''));
   },
   entregar(id) {
     const l = loc(id), p = prancha(l.prancha_id);
     abrir(folha('f-entregar', `Entregar ${p.codigo} para ${l.nome}`, html`
-      <div class="resumo"><dl><div><dt>Cobrar agora</dt><dd>${reais(l.total)}</dd></div><div><dt>Caução</dt><dd>${reais(l.caucao)}</dd></div><div><dt>Volta em</dt><dd>${dia(l.fim)}, até ${est.d.config.hora_fechamento}</dd></div></dl></div>
+      <div class="resumo"><dl>${l.pago ? html`<div><dt>Aluguel</dt><dd>${reais(l.total)}</dd></div><div><dt>Sinal já pago</dt><dd>-${reais(l.pago)}</dd></div>` : ''}<div class="forte"><dt>Cobrar agora</dt><dd>${reais(l.total - l.pago)}</dd></div><div><dt>Caução</dt><dd>${reais(l.caucao)}</dd></div><div><dt>Volta em</dt><dd>${dia(l.fim)}, até ${est.d.config.hora_fechamento}</dd></div></dl></div>
       <label class="campo"><span>Passaporte ou CPF</span><input name="documento" maxlength="60" autocomplete="off" required><small>Só anote o número. Reter o documento é proibido por lei.</small></label>
-      ${radios('metodo', 'Como pagou o aluguel', METODOS)}
+      ${radios('metodo', 'Como pagou agora', METODOS)}
       ${radios('caucao_tipo', 'Como deixou a caução', { cartao: 'Bloqueio no cartão', dinheiro: 'Dinheiro', pix: 'Pix', sem: 'Sem caução' })}
       <label class="campo"><span>Código do bloqueio ou observação (opcional)</span><input name="caucao_ref" maxlength="100"></label>
       ${campoFotos('Fotos da prancha: frente, verso, bico e rabeta')}
@@ -235,9 +241,11 @@ const janelas = {
     const l = loc(id), op = est.d.pranchas.filter(p => p.situacao === 'ativa' && p.id !== l.prancha_id && !ocupada(p, l.inicio, l.fim, l.id));
     abrir(folha('f-trocar', `Trocar a prancha de ${l.nome}`, op.length ? html`<label class="campo"><span>Livres de ${periodo(l)}</span><select name="prancha_id">${op.map(p => html`<option value="${p.id}">${p.codigo}, ${p.nome} ${p.tamanho}, ${reais(p.diaria)} por dia</option>`)}</select></label><p class="suave">O preço e a caução passam a ser os da nova prancha.</p>` : html`<p>Nenhuma outra prancha está livre nessas datas.</p>`, op.length ? 'Trocar' : '', l.id));
   },
-  cancelar(id) { const l = loc(id); abrir(folha('f-cancelar', 'Cancelar esta reserva?', html`<p>${l.nome}, ${periodo(l)}. A prancha volta a ficar livre no site. O cliente não é avisado automaticamente.</p>`, 'Cancelar reserva', l.id)); },
+  cancelar(id) { const l = loc(id); abrir(folha('f-cancelar', 'Cancelar esta reserva?', html`<p>${l.nome}, ${periodo(l)}. A prancha volta a ficar livre no site. O cliente não é avisado automaticamente.</p>${l.pago ? html`${radios('devolver', `Sinal de ${reais(l.pago)}`, { sim: 'Devolver', nao: 'Fica com vocês' }, l.inicio > est.d.hoje ? 'sim' : 'nao')}<p class="suave">Pela regra, volta inteiro se o cliente cancelar até a véspera ou se a falha for de vocês. O painel só registra: a devolução é feita onde ele pagou.</p>` : ''}`, 'Cancelar reserva', l.id)); },
   avisar(id) { const l = loc(id); abrir(folha('f-avisar', `Mensagem para ${l.nome}`, html`<p class="mensagem" lang="${l.idioma}">${texto(l)}</p><a class="bt cheio" target="_blank" rel="noopener" data-a="avisada" data-id="${id}" href="https://wa.me/${zap(l.contato)}?text=${encodeURIComponent(texto(l))}">Abrir no WhatsApp</a><p class="suave">Vai no idioma do cliente (${IDIOMAS[l.idioma]}). É só apertar enviar.</p>`, '', id)); },
   repasse(mes) { const f = est.caixa.pousada; abrir(folha('f-repasse', 'Registrar repasse', html`<p>Confirme que vocês já pagaram ${reais(f.total)} para a pousada, referente a ${dia(mes + '-01', 'pt-BR', { month: 'long', year: 'numeric' })}. O painel só anota, não transfere o dinheiro.</p>`, 'Já pagamos', mes)); },
+  sinal(id) { const l = loc(id); abrir(folha('f-sinal', `Sinal de ${l.nome}`, html`<p>Confirme que recebeu ${reais(l.sinal)}. A reserva fica garantida.</p>${radios('metodo', 'Como pagou', METODOS)}`, 'Sinal recebido', l.id)); },
+  reativar(id) { const l = loc(id); abrir(folha('f-reativar', `${l.nome} chegou atrasado?`, html`<p>A reserva volta, com o sinal de ${reais(l.pago)} valendo. A devolução continua em ${dia(l.fim)}.</p>`, 'Reativar reserva', l.id)); },
   quebrou(id) { const p = prancha(Number(id)); abrir(folha('f-quebrou', `Mandar ${p.codigo} para o conserto`, html`<label class="campo"><span>O que precisa consertar</span><textarea name="descricao" rows="3" maxlength="500" required></textarea></label>`, 'Mandar para o conserto', p.id)); },
   pronta(id) { const m = est.d.manutencoes.find(m => m.id === Number(id)); abrir(folha('f-pronta', `${prancha(m.prancha_id).codigo} ficou pronta`, html`<label class="campo"><span>Quanto custou (R$)</span><input type="number" name="custo" min="0" step="any" required></label>`, 'Voltar para o aluguel', m.id)); },
   prancha(id) {
@@ -274,7 +282,9 @@ const ENVIOS = {
   'f-caucao': (v, id) => api(`locacoes/${id}/caucao`, v),
   'f-estender': (v, id) => api(`locacoes/${id}/estender`, { ...v, dias: Number(v.dias) }),
   'f-trocar': (v, id) => api(`locacoes/${id}/trocar`, v),
-  'f-cancelar': (v, id) => api(`locacoes/${id}/cancelar`, {}),
+  'f-cancelar': (v, id) => api(`locacoes/${id}/cancelar`, { devolver_sinal: v.devolver === 'sim' }),
+  'f-sinal': (v, id) => api(`locacoes/${id}/sinal`, v),
+  'f-reativar': (v, id) => api(`locacoes/${id}/reativar`, {}),
   'f-repasse': (v, mes) => api('repasses', { mes }),
   'f-quebrou': (v, id) => api(`pranchas/${id}/manutencao`, v),
   'f-pronta': (v, id) => api(`manutencoes/${id}/concluir`, v),

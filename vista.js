@@ -6,7 +6,7 @@ async function mostrar() {
   document.body.dataset.tela = tela;
   document.getElementById('dlg').close();
   scrollTo(0, 0);
-  if (modulos[tela]) modulos[tela].iniciar(); else modulos[tela] = await import(`./${tela}.js`);
+  if (modulos[tela]) modulos[tela].iniciar(); else modulos[tela] = await import(`./${tela}.js?v=aa797df7`);
 }
 document.addEventListener('click', e => {
   const destino = e.target.closest('a')?.getAttribute('href');

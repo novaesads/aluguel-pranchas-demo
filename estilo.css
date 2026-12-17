@@ -160,3 +160,5 @@ img.prancha { display: block; filter: drop-shadow(0 2px 3px #10231f40); }
 .entrar > a { color: var(--mata); font-weight: 600; }
 .mensagem { white-space: pre-line; background: #fff; border: 1.5px solid var(--linha); border-radius: 10px; padding: 14px; font-size: 15px; max-height: 46vh; overflow: auto; }
 @media (max-width: 420px) { .p-topo .marca { font-size: 16px; } .p-topo a { font-size: 14px; } .tabela td, .tabela th { padding: 9px 8px; } .tabela { font-size: 14px; } }
+
+.resumo .forte dt, .resumo .forte dd { font-weight: 700; color: var(--mata); }

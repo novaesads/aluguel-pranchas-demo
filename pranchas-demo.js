@@ -1,4 +1,4 @@
-// Nível, diária, valor e caução são EXEMPLOS.
+// Nível, diária, valor e caução são EXEMPLOS. Fotos e medidas são das pranchas do ponto do Matadeiro.
 // código, nome, tipo, nível, tamanho, litros, diária, valor, caução, cor, foto
 export const PRANCHAS = [
   ['H01', 'Hero Long', 'soft', 'iniciante', "8'0", 87, 100, 1200, 500, '#1fd191', 'hero1.png'],

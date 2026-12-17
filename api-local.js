@@ -1,13 +1,17 @@
 // Demonstração por link: responde no lugar do servidor, só na memória de quem abriu.
 // Segue as regras de servidor.js com dados inventados. Recarregar a página volta ao começo.
-import { somar, diff } from './comum.js';
-import { PRANCHAS } from './pranchas-demo.js';
+import { somar, diff } from './comum.js?v=aa797df7';
+import { PRANCHAS } from './pranchas-demo.js?v=aa797df7';
 
 const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const horaAgora = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(new Date());
+const maisHoras = (h, n) => String(Number(h.slice(0, 2)) + n).padStart(2, '0') + h.slice(2);
+const primeiroDia = () => maisHoras(horaAgora(), 1) >= config.hora_fechamento ? somar(hoje(), 1) : hoje();
+const limiteRetirada = inicio => inicio > hoje() ? config.hora_limite : [config.hora_fechamento, [config.hora_limite, maisHoras(horaAgora(), 2)].sort()[1]].sort()[0];
 let papel = null, seq = 100;
 const config = {
   nome: 'Quiver Matadeiro', local: 'Pousada Maré de Lua, Praia do Matadeiro, Florianópolis', whatsapp: '', hora_abertura: '08:00', hora_fechamento: '18:00',
-  max_dias: 5, antecedencia: 60, descontos: { 2: 10, 3: 15, 4: 20, 5: 25 }, desconto_escola: 30, comissao_pousada: 15,
+  max_dias: 5, antecedencia: 60, descontos: { 2: 10, 3: 15, 4: 20, 5: 25 }, desconto_escola: 30, comissao_pousada: 15, sinal_pct: 20, hora_limite: '12:00',
 };
 const pranchas = PRANCHAS.map(([codigo, nome, tipo, nivel, tamanho, litros, diaria, valor, caucao, cor, foto], i) => ({ id: i + 1, codigo, nome, tipo, nivel, tamanho, litros, diaria, valor, caucao, cor, foto, situacao: 'ativa' }));
 const locacoes = [], pagamentos = [], manutencoes = [], repasses = {};
@@ -20,13 +24,24 @@ const preco = (diaria, dias, tarifa) => {
   const d = Math.max(0, ...Object.entries(config.descontos).filter(([n]) => Number(n) <= dias).map(([, v]) => Number(v)));
   return Math.round(diaria * dias * (1 - (tarifa === 'escola' ? Math.max(d, config.desconto_escola) : d) / 100));
 };
-const livre = (pid, ini, fim, ign) => !locacoes.some(l => l.prancha_id === pid && l.id !== ign && ['reservada', 'na_rua'].includes(l.status) && l.inicio <= fim && (l.status === 'na_rua' && l.fim < hoje() ? hoje() : l.fim) >= ini);
+const livre = (pid, ini, fim, ign) => !locacoes.some(l => l.prancha_id === pid && l.id !== ign && ['aguardando', 'reservada', 'na_rua'].includes(l.status) && l.inicio <= fim && (l.status === 'na_rua' && l.fim < hoje() ? hoje() : l.fim) >= ini);
 const novoCodigo = () => Array.from({ length: 7 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
 const pagar = (l, tipo, metodo, valor, dia = hoje()) => {
   valor = Number(valor) || 0;
   if (valor > 0) pagamentos.push({ id: ++seq, locacao_id: l.id, tipo, metodo, valor, dia, comissao: tipo === 'dano' ? 0 : Math.round(valor * config.comissao_pousada) / 100 });
 };
 const guardar = dados => { const n = 'f' + ++seq; globalThis.fotosLocais[n] = dados; return n; };
+const pagoDe = l => pagamentos.filter(g => g.locacao_id === l.id).reduce((s, g) => s + g.valor, 0);
+function expirar() {
+  for (const l of locacoes) {
+    if (l.status === 'reservada' && (l.inicio < hoje() || (l.inicio === hoje() && l.limite && l.limite <= horaAgora()))) l.status = 'nao_apareceu';
+    if (l.status === 'aguardando' && l.expira_em < new Date().toISOString()) l.status = 'expirada';
+  }
+}
+function confirmarSinal(l, metodo) {
+  exigir(l.status === 'aguardando', 'Essa reserva não está mais esperando o sinal.', 'sinal_venceu', 409);
+  pagar(l, 'sinal', metodo, l.sinal); Object.assign(l, { status: 'reservada', limite: limiteRetirada(l.inicio) });
+}
 const anexar = (l, momento, fotos = []) => { l.fotos = [l.fotos, ...fotos.map(f => `${momento}:${guardar(f)}`)].filter(Boolean).join(','); };
 const conserto = (pid, descricao, lid = null) => { porId(pranchas, pid).situacao = 'manutencao'; manutencoes.unshift({ id: ++seq, prancha_id: pid, locacao_id: lid, descricao, aberta_em: hoje(), concluida_em: null, custo: null }); };
 function criar(b, pid, origem) {
@@ -34,7 +49,9 @@ function criar(b, pid, origem) {
   exigir(b.inicio >= hoje() && b.inicio <= somar(hoje(), config.antecedencia) && dias >= 1 && dias <= config.max_dias, 'Data inválida.');
   exigir(p.situacao === 'ativa' && livre(p.id, b.inicio, fim), 'Essa prancha não está livre nessas datas.', 'ocupada', 409);
   const tarifa = origem === 'balcao' && b.tarifa === 'escola' ? 'escola' : 'normal';
-  const l = { id: ++seq, codigo: novoCodigo(), prancha_id: p.id, inicio: b.inicio, fim, dias, nome: b.nome.trim(), contato: b.contato, pais: b.pais || '', idioma: b.idioma || 'pt', tarifa, total: preco(p.diaria, dias, tarifa), caucao: p.caucao, valor_prancha: p.valor, status: 'reservada', origem, caucao_status: null, zap_status: null, fotos: '' };
+  const site = origem === 'site', total = preco(p.diaria, dias, tarifa), sinal = site ? Math.round(total * config.sinal_pct / 100) : 0;
+  exigir(!site || b.inicio >= primeiroDia(), 'Escolha a partir de amanhã.', 'passado');
+  const l = { id: ++seq, codigo: novoCodigo(), prancha_id: p.id, inicio: b.inicio, fim, dias, nome: b.nome.trim(), contato: b.contato, pais: b.pais || '', idioma: b.idioma || 'pt', tarifa, total, sinal, limite: site ? limiteRetirada(b.inicio) : null, expira_em: sinal ? new Date(Date.now() + 18e5).toISOString() : null, caucao: p.caucao, valor_prancha: p.valor, status: sinal ? 'aguardando' : 'reservada', origem, caucao_status: null, zap_status: null, fotos: '' };
   locacoes.push(l); return l;
 }
 function fone(v, idioma) {
@@ -68,9 +85,9 @@ function fechamento(mes) {
 }
 const GET = {
   portal(_, u) {
-    const inicio = u.get('inicio') || hoje(), dias = Number(u.get('dias') || 1), fim = somar(inicio, dias - 1);
+    const inicio = u.get('inicio') || primeiroDia(), dias = Number(u.get('dias') || 1), fim = somar(inicio, dias - 1);
     exigir(inicio >= hoje() && inicio <= somar(hoje(), config.antecedencia), 'Data inválida.');
-    return { config, hoje: hoje(), demo: true, inicio, dias, fim, pranchas: pranchas.filter(p => p.situacao === 'ativa').map(p => ({ ...p, livre: livre(p.id, inicio, fim), total: preco(p.diaria, dias) })) };
+    return { config, hoje: primeiroDia(), demo: true, inicio, dias, fim, pranchas: pranchas.filter(p => p.situacao === 'ativa').map(p => ({ ...p, livre: livre(p.id, inicio, fim), total: preco(p.diaria, dias) })) };
   },
   reservas([codigo]) {
     const l = locacoes.find(x => x.codigo === decodeURIComponent(codigo).toUpperCase()) || falha('Reserva não encontrada.', 'nao_achou', 404), p = porId(pranchas, l.prancha_id);
@@ -78,7 +95,7 @@ const GET = {
   },
   painel() {
     exigir(papel, 'Entre.', undefined, 401);
-    return { papel, demo: true, hoje: hoje(), config, pranchas: [...pranchas].sort((a, b) => a.codigo.localeCompare(b.codigo)), manutencoes, locacoes: locacoes.map(l => ({ ...l, pago: pagamentos.filter(g => g.locacao_id === l.id).reduce((s, g) => s + g.valor, 0) })).sort((a, b) => a.inicio.localeCompare(b.inicio) || a.id - b.id) };
+    return { papel, demo: true, hoje: hoje(), config, pranchas: [...pranchas].sort((a, b) => a.codigo.localeCompare(b.codigo)), manutencoes, locacoes: locacoes.map(l => ({ ...l, pago: pagoDe(l) })).sort((a, b) => a.inicio.localeCompare(b.inicio) || a.id - b.id) };
   },
   caixa(_, u) {
     const mes = u.get('mes') || hoje().slice(0, 7), soma = f => pag.filter(f).reduce((s, x) => s + x.valor, 0), pousada = fechamento(mes);
@@ -91,7 +108,7 @@ const GET = {
   },
 };
 const ACOES = {
-  retirada(l, b) { anexar(l, 'saida', b.fotos); pagar(l, 'aluguel', b.metodo, l.total); Object.assign(l, { status: 'na_rua', documento: b.documento, caucao_tipo: b.caucao_tipo, caucao_ref: b.caucao_ref, caucao_status: b.caucao_tipo === 'sem' ? null : 'retida', assinatura: guardar(b.assinatura) }); },
+  retirada(l, b) { anexar(l, 'saida', b.fotos); pagar(l, 'aluguel', b.metodo, l.total - pagoDe(l)); Object.assign(l, { status: 'na_rua', documento: b.documento, caucao_tipo: b.caucao_tipo, caucao_ref: b.caucao_ref, caucao_status: b.caucao_tipo === 'sem' ? null : 'retida', assinatura: guardar(b.assinatura) }); },
   devolucao(l, b) {
     const grave = ['mau_uso', 'nao_devolvida'].includes(b.estado);
     exigir(b.estado !== 'mau_uso' || b.fotos?.length, 'Para registrar mau uso, tire ao menos 1 foto do dano.');
@@ -105,12 +122,14 @@ const ACOES = {
     const total = Math.max(l.total, preco(porId(pranchas, l.prancha_id).diaria, l.dias + b.dias, l.tarifa)); pagar(l, 'extensao', b.metodo, total - l.total); Object.assign(l, { fim, dias: l.dias + b.dias, total });
   },
   trocar(l, b) { const p = porId(pranchas, b.prancha_id); Object.assign(l, { prancha_id: p.id, total: preco(p.diaria, l.dias, l.tarifa), caucao: p.caucao, valor_prancha: p.valor }); },
-  cancelar(l) { l.status = 'cancelada'; },
+  cancelar(l, b) { const g = pagamentos.find(x => x.locacao_id === l.id && x.tipo === 'sinal'); if (g && b.devolver_sinal) pagamentos.push({ ...g, id: ++seq, tipo: 'estorno', valor: -g.valor, comissao: -g.comissao, dia: hoje() }); l.status = 'cancelada'; },
+  sinal(l, b) { confirmarSinal(l, b.metodo); },
+  reativar(l) { exigir(porId(pranchas, l.prancha_id).situacao === 'ativa' && livre(l.prancha_id, hoje(), l.fim), 'A prancha já foi alugada para outra pessoa.'); Object.assign(l, { status: 'reservada', inicio: hoje(), limite: null }); },
   avisada(l) { l.zap_status = 'manual'; },
 };
 const POST = {
   entrar: (_, b) => { papel = b.senha; }, sair: () => { papel = null; },
-  reservas: (_, b) => ({ codigo: criar({ ...b, contato: fone(b.contato, b.idioma) }, b.prancha_id, 'site').codigo }),
+  reservas: ([codigo], b) => codigo ? confirmarSinal(locacoes.find(x => x.codigo === codigo), 'cartao') : ({ codigo: criar({ ...b, contato: fone(b.contato, b.idioma) }, b.prancha_id, 'site').codigo }),
   locacoes([id, acao], b) { if (!id) return b.pranchas.forEach(p => criar(b, p, 'balcao')); ACOES[acao](porId(locacoes, id), b); },
   pranchas([id, acao], b) {
     if (acao === 'situacao') { exigir(!locacoes.some(l => l.prancha_id === Number(id) && l.status === 'na_rua'), 'A prancha está alugada agora.'); porId(pranchas, id).situacao = b.situacao; return; }
@@ -124,6 +143,7 @@ const POST = {
   config(_, b) { for (const k of Object.keys(config)) if (k in b) config[k] = typeof config[k] === 'number' ? Number(b[k]) : k === 'whatsapp' ? b[k].replace(/\D/g, '') : b[k]; },
 };
 globalThis.apiLocal = async (caminho, dados) => {
+  expirar();
   const [rota, busca] = caminho.split('?'), [nome, ...resto] = rota.split('/');
   const r = dados === undefined ? GET[nome](resto, new URLSearchParams(busca)) : POST[nome](resto, structuredClone(dados));
   return structuredClone(r ?? {});
